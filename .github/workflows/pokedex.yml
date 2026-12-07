@@ -1,0 +1,72 @@
+name: Update Pokédex and deploy picker
+
+on:
+  schedule:
+    - cron: "17 21 * * *" # 매일 한국 시간 오전 6시 17분
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+permissions: {}
+concurrency:
+  group: picker-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Fetch and validate the Korean Pokédex
+        if: github.event_name != 'push'
+        run: python3 scripts/sync_pokedex.py
+      - name: Save changed data and check deployment
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          publish=true
+          if ! git diff --quiet -- pokedex.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add pokedex.json
+            git commit -m "Update Korean Pokédex"
+            git push
+          elif [[ "$EVENT" == "schedule" ]]; then
+            # Retry a failed deployment even if yesterday's data commit succeeded.
+            if curl -fsSL --max-time 30 https://hchee99.github.io/pokemon-picker/pokedex.json -o "$RUNNER_TEMP/live.json" &&
+               cmp -s pokedex.json "$RUNNER_TEMP/live.json"; then
+              publish=false
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Package site
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.check.outputs.publish == 'true'
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

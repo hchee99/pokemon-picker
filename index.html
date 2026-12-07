@@ -431,9 +431,42 @@ teamSlots(document.getElementById("foe"),foePreset,FOEBUILDS);
 document.getElementById("mine").addEventListener("change",e=>{ if(e.target.classList&&e.target.classList.contains("tn")) saveMyTeam(); });
 document.getElementById("mine").addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("tn")) saveMyTeam(); });
 run();
-// 첫 방문(도감이 기본 예시뿐)이면 같은 폴더의 pokedex.json을 자동 로드 (호스팅용, 실패 시 조용히 무시)
-if(Object.keys(DEX).length<=SEED.length){
-  fetch("pokedex.json").then(r=>r.ok?r.text():null).then(t=>{ if(t){ doImport(t); run(); } }).catch(()=>{});
+// 팀과 빌드는 이름으로 도감을 참조한다. 도감만 갱신해 편집 중인 슬롯도 보존한다.
+async function syncPublishedDex(){
+  const response = await fetch("pokedex.json", {cache:"no-cache"});
+  if(!response.ok) return;
+  const {dex} = await response.json();
+  const entries = Object.entries(dex);
+  if(!entries.length || !entries.every(([name, m]) =>
+    m && m.name === name && Array.isArray(m.types) && m.types.length &&
+    m.types.every(type => Object.hasOwn(KO, type)) && Number.isInteger(m.spe) &&
+    Array.isArray(m.abilities))) return;
+
+  const catalogKey = "pkmn_published_dex_v1";
+  let previous = {};
+  try { previous = JSON.parse(localStorage.getItem(catalogKey)) || {}; } catch {}
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const merged = {...DEX};
+  for(const [name, record] of entries){
+    const prior = previous[name], local = DEX[name];
+    merged[name] = {...record};
+    if(prior && local){
+      for(const field of Object.keys(record)){
+        if(!same(local[field], prior[field])) merged[name][field] = local[field];
+      }
+    }
+  }
+  for(const [name, prior] of Object.entries(previous)){
+    if(!Object.hasOwn(dex, name) && same(DEX[name], prior)) delete merged[name];
+  }
+  DEX = merged;
+  save();
+  try { localStorage.setItem(catalogKey, JSON.stringify(dex)); } catch {}
+  refreshDex();
+  run();
+}
+if(location.protocol === "https:" || location.protocol === "http:"){
+  syncPublishedDex().catch(() => {}); // 오프라인일 때는 마지막으로 저장한 도감을 사용한다.
 }
 </script>
 </body>
