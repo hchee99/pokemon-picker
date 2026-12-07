@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Dex.refresh(this)
         val overlay = if (Settings.canDrawOverlays(this)) "✅" else "❌"
         val media = if (hasMedia()) "✅" else "❌"
         status.text = "권한 상태:  오버레이 $overlay   사진 접근 $media\n" +

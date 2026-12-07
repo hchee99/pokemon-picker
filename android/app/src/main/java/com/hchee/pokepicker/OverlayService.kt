@@ -36,7 +36,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * 포그라운드 서비스:
@@ -72,8 +71,7 @@ class OverlayService : Service() {
         super.onCreate()
         AppLog.log("Service onCreate")
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        runCatching { Dex.load(this) }
-            .onFailure { AppLog.log("Dex.load 실패", it) }
+        Dex.refresh(this)
         AppLog.log("Dex 로드: ${Dex.mons.size}마리")
         runCatching { Recognizer.loadTemplates(this) }
             .onFailure { AppLog.log("글리프 템플릿 로드 실패", it) }
@@ -117,7 +115,8 @@ class OverlayService : Service() {
         runCatching { vdisp?.release() }
         runCatching { reader?.close() }
         projection?.stop()
-        listOf(bubble, panel, webPanel).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
+        hideWeb()
+        listOf(bubble, panel).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
         super.onDestroy()
     }
 
@@ -457,7 +456,13 @@ class OverlayService : Service() {
     }
 
     private fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
-    private fun hideWeb() { webPanel?.let { runCatching { wm.removeView(it) } }; webPanel = null }
+    private var calculator: WebView? = null
+    private fun hideWeb() {
+        calculator?.let { Dex.unbind(it) }
+        webPanel?.let { runCatching { wm.removeView(it) } }
+        calculator = null
+        webPanel = null
+    }
 
     // ---------- WebView 계산기 패널 ----------
     private fun showWeb() {
@@ -474,13 +479,14 @@ class OverlayService : Service() {
             settings.allowFileAccess = true
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (url != Dex.PAGE || view == null || view !== calculator) return
+                    Dex.bind(view)
                     val foes = JSONArray()
                     // 메가진화를 선택한 칸은 메가 이름으로 계산 (타입/스피드가 메가 기준)
                     for (i in 0 until 6) foes.put(selectedMega[i] ?: selected[i] ?: "")
                     val js = """
                         (function(){
                           try {
-                            if(!localStorage.getItem('pkmn_dex_v1')) { doImport(${JSONObject.quote(Dex.rawJson)}); }
                             var foes = $foes;
                             var els = document.querySelectorAll('#foe .tn');
                             for (var i = 0; i < els.length; i++) { els[i].value = foes[i] || ''; }
@@ -490,11 +496,12 @@ class OverlayService : Service() {
                           } catch(e) {}
                         })();
                     """.trimIndent()
-                    view?.evaluateJavascript(js, null)
+                    view.evaluateJavascript(js, null)
                 }
             }
-            loadUrl("file:///android_asset/index.html")
+            loadUrl(Dex.PAGE)
         }
+        calculator = web
         web.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, (disp.heightPixels * 0.78).toInt()
         )

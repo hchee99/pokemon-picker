@@ -74,7 +74,7 @@
 
 ### 빌드
 - 요구: JDK 17, Android SDK (platform 34), Gradle 8.x
-- 도감 데이터(`android/app/src/main/assets/pokedex.json`)는 저장소에 포함 — 자기 도감으로 바꾸려면 웹 계산기의 "내보내기" JSON으로 교체
+- 앱은 웹 피커의 최신 도감을 받아 계산기와 오버레이 인식에 함께 적용합니다. 연결이 끊기면 마지막으로 받은 도감을 사용하고, 첫 실행이 오프라인이면 APK에 포함된 도감을 사용합니다.
 - `android/local.properties`에 `sdk.dir` 지정 후:
   ```
   cd android && gradle assembleDebug

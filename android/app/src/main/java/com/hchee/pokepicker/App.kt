@@ -13,5 +13,7 @@ class App : Application() {
             AppLog.log("CRASH: ${Log.getStackTraceString(e)}")
             prev?.uncaughtException(t, e)
         }
+        Dex.initialize(this)
+        Dex.refresh(this)
     }
 }

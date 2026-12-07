@@ -432,23 +432,24 @@ document.getElementById("mine").addEventListener("change",e=>{ if(e.target.class
 document.getElementById("mine").addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("tn")) saveMyTeam(); });
 run();
 // 팀과 빌드는 이름으로 도감을 참조한다. 도감만 갱신해 편집 중인 슬롯도 보존한다.
-async function syncPublishedDex(){
-  const response = await fetch("pokedex.json", {cache:"no-cache"});
-  if(!response.ok) return;
-  const {dex} = await response.json();
+function applyPublishedDex({dex}){
   const entries = Object.entries(dex);
   if(!entries.length || !entries.every(([name, m]) =>
     m && m.name === name && Array.isArray(m.types) && m.types.length &&
-    m.types.every(type => Object.hasOwn(KO, type)) && Number.isInteger(m.spe) &&
+    m.types.every(type => Object.prototype.hasOwnProperty.call(KO, type)) && (Number.isInteger(m.spe) || m.spe === null) &&
     Array.isArray(m.abilities))) return;
 
   const catalogKey = "pkmn_published_dex_v1";
   let previous = {};
-  try { previous = JSON.parse(localStorage.getItem(catalogKey)) || {}; } catch {}
+  let localDex = DEX;
+  try {
+    previous = JSON.parse(localStorage.getItem(catalogKey)) || {};
+    localDex = JSON.parse(localStorage.getItem(KEY)) || DEX;
+  } catch {}
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const merged = {...DEX};
+  const merged = {...localDex};
   for(const [name, record] of entries){
-    const prior = previous[name], local = DEX[name];
+    const prior = previous[name], local = localDex[name];
     merged[name] = {...record};
     if(prior && local){
       for(const field of Object.keys(record)){
@@ -457,7 +458,7 @@ async function syncPublishedDex(){
     }
   }
   for(const [name, prior] of Object.entries(previous)){
-    if(!Object.hasOwn(dex, name) && same(DEX[name], prior)) delete merged[name];
+    if(!Object.prototype.hasOwnProperty.call(dex, name) && same(localDex[name], prior)) delete merged[name];
   }
   DEX = merged;
   save();
@@ -466,7 +467,9 @@ async function syncPublishedDex(){
   run();
 }
 if(location.protocol === "https:" || location.protocol === "http:"){
-  syncPublishedDex().catch(() => {}); // 오프라인일 때는 마지막으로 저장한 도감을 사용한다.
+  fetch("pokedex.json", {cache:"no-cache"}).then(async response => {
+    if(response.ok) applyPublishedDex(await response.json());
+  }).catch(() => {}); // 오프라인일 때는 마지막으로 저장한 도감을 사용한다.
 }
 </script>
 </body>
